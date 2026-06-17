@@ -1,0 +1,9 @@
+[project]
+name = "iot-telemetry-analyzer"
+version = "0.1.0"
+description = "AI-powered IoT telemetry pipeline with anomaly detection and REST API"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

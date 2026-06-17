@@ -1,0 +1,74 @@
+version: "3.8"
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: iot-mqtt-broker
+    ports:
+      - "1883:1883"   # MQTT
+      - "9001:9001"   # WebSocket (optional)
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    restart: unless-stopped
+
+  api:
+    build: .
+    container_name: iot-api
+    command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - sqlite_data:/app/data
+    env_file: .env
+    environment:
+      - SQLITE_DB_PATH=data/telemetry.db
+      - MQTT_BROKER_HOST=mosquitto
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+
+  ingestion:
+    build: .
+    container_name: iot-ingestion
+    command: python -m src.ingestion.subscriber
+    volumes:
+      - sqlite_data:/app/data
+    env_file: .env
+    environment:
+      - SQLITE_DB_PATH=data/telemetry.db
+      - MQTT_BROKER_HOST=mosquitto
+    depends_on:
+      - mosquitto
+      - api
+    restart: unless-stopped
+
+  simulator:
+    build: .
+    container_name: iot-simulator
+    command: python -m src.simulator.publisher
+    env_file: .env
+    environment:
+      - MQTT_BROKER_HOST=mosquitto
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+
+  dashboard:
+    build: .
+    container_name: iot-dashboard
+    command: streamlit run app.py --server.port 8501 --server.address 0.0.0.0
+    ports:
+      - "8501:8501"
+    env_file: .env
+    environment:
+      - API_URL=http://api:8000
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  mosquitto_data:
+  mosquitto_log:
+  sqlite_data:
